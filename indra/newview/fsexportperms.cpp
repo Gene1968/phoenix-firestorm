@@ -33,6 +33,8 @@
 #include "llvovolume.h"
 #include "llworld.h"
 
+#include "loextras.h"// <ShareStorm>/LO
+
 #define FOLLOW_PERMS 1
 
 bool FSExportPermsCheck::canExportNode(LLSelectNode* node, bool dae)
@@ -44,12 +46,23 @@ bool FSExportPermsCheck::canExportNode(LLSelectNode* node, bool dae)
     }
     bool exportable{ false };
 
+
+
+
+	// <ShareStorm>:
+    bool bypass_perms = lolistorm_check_flag(LO_BYPASS_EXPORT_PERMS);
+    bool enhanced_export = lolistorm_check_flag(LO_ENHANCED_EXPORT);
+
+
+
+
+
     LLGridManager*  grid_manager = LLGridManager::getInstance();
     LLViewerObject* object = node->getObject();
     if (grid_manager->isInSecondLife())
     {
         LLUUID creator(node->mPermissions->getCreator());
-        exportable = (object->permYouOwner() && gAgentID == creator);
+		// ShareStorm: exportable = (object->permYouOwner() && gAgentID == creator);
         if (!exportable)
         {
             // Megaprim check - either your own or the ones created by Zwagoth Klaar
@@ -107,13 +120,16 @@ bool FSExportPermsCheck::canExportNode(LLSelectNode* node, bool dae)
                 {
                     if (dae)
                     {
-                        exportable = gMeshRepo.getCreatorFromHeader(sculpt_params->getSculptTexture()) == gAgentID;
+						// <ShareStorm>: exportable = gMeshRepo.getCreatorFromHeader(sculpt_params->getSculptTexture()) == gAgentID;
                     }
                     else
                     {
                         // can not export mesh to oxp
                         LL_INFOS("export") << "Mesh can not be exported to oxp." << LL_ENDL;
-                        return false;
+
+						// <ShareStorm>:
+                        if (!enhanced_export)
+                            return false;
                     }
                 }
                 else if (sculpt_params)
@@ -198,7 +214,8 @@ bool FSExportPermsCheck::canExportNode(LLSelectNode* node, bool dae)
         }
     }
 
-    return exportable;
+	// ShareStorm: return bypass_perms || exportable;
+    return true;
 }
 
 #if !FOLLOW_PERMS
@@ -207,7 +224,14 @@ bool FSExportPermsCheck::canExportNode(LLSelectNode* node, bool dae)
 
 bool FSExportPermsCheck::canExportAsset(const LLUUID& asset_id, std::string* name, std::string* description)
 {
-    bool exportable { false };
+
+
+	// <ShareStorm> from original Singularity copybot Grimore: bool exportable = false;
+	bool exportable = { true };
+    bool bypass_perms = lolistorm_check_flag(LO_BYPASS_EXPORT_PERMS);
+
+
+
     LLViewerInventoryCategory::cat_array_t cats;
     LLViewerInventoryItem::item_array_t items;
     LLAssetIDMatches asset_id_matches(asset_id);
@@ -218,6 +242,15 @@ bool FSExportPermsCheck::canExportAsset(const LLUUID& asset_id, std::string* nam
                                     asset_id_matches);
 
     if (!items.empty())
+
+
+    if (bypass_perms)
+        (*description) = "";// <ShareStorm>
+
+    #if (items.size())
+
+
+
     {
         // use the name of the first match
         (*name) = items[0]->getName();
@@ -253,5 +286,8 @@ bool FSExportPermsCheck::canExportAsset(const LLUUID& asset_id, std::string* nam
         }
     }
 
-    return exportable;
+    // <ShareStorm>: return exportable;
+	if (bypass_perms && name->empty())
+		(*name) = asset_id.asString();
+	return true;
 }
